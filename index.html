@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mabar Meja 3D — Ular Tangga & Karambol</title>
+<style>
+*{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif}
+body{background:#1d2b1f;color:#fff;overflow:hidden}
+#c{position:fixed;inset:0}
+.ui{position:fixed;z-index:5}
+#top{top:0;left:0;right:0;padding:10px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(#000a,transparent)}
+#top b{font-size:18px;text-shadow:0 2px 4px #000}
+#menu{inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0006}
+#menu h1{font-size:34px;text-shadow:0 3px 8px #000}
+.card{background:#2e4a32ee;border:2px solid #d9a441;border-radius:16px;padding:18px;width:min(88vw,360px);text-align:center;cursor:pointer}
+.card h2{font-size:24px}.card p{opacity:.85;margin-top:4px}
+#hud{bottom:0;left:0;right:0;padding:12px;display:none;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(transparent,#000c)}
+button{background:#d9a441;border:0;border-radius:12px;padding:14px 20px;font-size:17px;font-weight:700;cursor:pointer}
+button:active{transform:scale(.96)}
+#info{font-size:16px;text-shadow:0 2px 4px #000}
+#power{width:40vw;height:14px;background:#0008;border-radius:8px;overflow:hidden;display:none}
+#power div{height:100%;width:0;background:linear-gradient(90deg,#4caf50,#ffeb3b,#f44336)}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="ui" id="top"><b>🎲 Mabar Meja 3D</b><span id="online">● 1 pemain online</span></div>
+<div class="ui" id="menu">
+<h1>Meja Warung 3D</h1>
+<div class="card" id="btnUT"><h2>🐍 Ular Tangga</h2><p>Melawan bot atau berdua</p></div>
+<div class="card" id="btnKB"><h2>🎯 Karambol</h2><p>Tarik, bidik, tembak biji ke lubang</p></div>
+<div class="card"><h2>🌐 Mabar Online</h2><p>Ular Tangga berdua pakai kode room</p>
+<div style="display:flex;gap:8px;margin-top:10px;justify-content:center;flex-wrap:wrap">
+<button id="btnHost">Buat Room</button>
+<input id="roomCode" placeholder="Kode room" maxlength="6" style="padding:12px;border-radius:12px;border:0;width:120px;text-transform:uppercase;text-align:center;font-size:16px">
+<button id="btnJoin">Masuk</button></div><p id="roomInfo"></p></div>
+<p style="opacity:.8">Segera hadir: Catur ♟️</p>
+</div>
+<div class="ui" id="hud">
+<button id="back">⬅ Menu</button><div id="info"></div>
+<div id="power"><div></div></div>
+<button id="action">🎲 Lempar</button>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x87b5d6);
+scene.fog=new THREE.Fog(0x87b5d6,30,70);
+const camera=new THREE.PerspectiveCamera(50,1,.1,100);
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+scene.add(new THREE.HemisphereLight(0xffffff,0x445533,1.1));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(6,12,6);scene.add(sun);
+const M=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+function box(w,h,d,c,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);scene.add(m);return m}
+function cyl(rt,rb,h,c,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,24),M(c));m.position.set(x,y,z);scene.add(m);return m}
+// meja warung + lantai
+box(60,.1,60,0x8a6b45,0,-2.6,0);
+box(16,.5,16,0x6b4423,0,-.3,0);box(15,.15,15,0x2e7d4f,0,0,0);
+for(const[x,z]of[[-7,-7],[7,-7],[-7,7],[7,7]])box(.6,2.4,.6,0x54331a,x,-1.6,z);
+cyl(.45,.35,.6,0xf5f0e1,6.4,.35,5.8); // cangkir enamel
+cyl(.5,.5,.08,0xd9a441,-6.4,.1,5.6);  // piring gorengan
+for(let i=0;i<5;i++){const g=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),M(0xc98a3d));g.position.set(-6.4+Math.cos(i*2)*.25,.3,5.6+Math.sin(i*2)*.25);g.scale.y=.7;scene.add(g)}
+let mode='menu',t=0;
+const menu=document.getElementById('menu'),hud=document.getElementById('hud'),info=document.getElementById('info'),action=document.getElementById('action'),power=document.getElementById('power');
+/* ---------- ULAR TANGGA ---------- */
+const utGroup=new THREE.Group();scene.add(utGroup);utGroup.visible=false;
+const snakes={16:6,47:26,49:11,56:53,62:19,64:60,87:24,93:73,95:75,98:78};
+const ladders={1:38,4:14,9:31,21:42,28:84,36:44,51:67,71:91,80:100};
+const cellPos=n=>{const r=Math.floor((n-1)/10);let c=(n-1)%10;if(r%2)c=9-c;return[c-4.5,4.5-r]};
+const colors=[0xf6e3b4,0xbfe3c0,0xf9c6c6,0xbcd7f5,0xe6d3f5];
+for(let n=1;n<=100;n++){const[x,z]=cellPos(n);const t=new THREE.Mesh(new THREE.BoxGeometry(.92,.08,.92),M(colors[(n+Math.floor((n-1)/10))%5]));t.position.set(x,.08,z);utGroup.add(t)}
+function tube(a,b,c,r=.07){const[x1,z1]=cellPos(a),[x2,z2]=cellPos(b);const p1=new THREE.Vector3(x1,.25,z1),p2=new THREE.Vector3(x2,.25,z2);
+ const mid=p1.clone().add(p2).multiplyScalar(.5);mid.y=1.1;mid.x+=Math.sin(a)*.7;
+ const curve=new THREE.QuadraticBezierCurve3(p1,mid,p2);
+ const m=new THREE.Mesh(new THREE.TubeGeometry(curve,20,r,8),M(c,.5));utGroup.add(m);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(r*2.1,12,10),M(c,.5));head.position.copy(p1);utGroup.add(head)}
+for(const a in snakes)tube(+a,snakes[a],0x2e9e4f,.09);
+for(const a in ladders){const[x1,z1]=cellPos(+a),[x2,z2]=cellPos(ladders[a]);
+ for(const s of[-.16,.16]){const rail=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,Math.hypot(x2-x1,z2-z1),8),M(0xb07a3f));
+  rail.position.set((x1+x2)/2+s,.3,(z1+z2)/2);rail.rotation.z=Math.PI/2;rail.rotation.y=-Math.atan2(z2-z1,x2-x1);utGroup.add(rail)}}
+const pawns=[0xe53935,0x1e88e5].map(c=>{const p=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.CylinderGeometry(.3,.36,.18,20),M(c,.4));b.position.y=.15;p.add(b);
+ const h=new THREE.Mesh(new THREE.SphereGeometry(.24,16,12),M(c,.4));h.position.y=.5;p.add(h);utGroup.add(p);return p});
+const dice=new THREE.Mesh(new THREE.BoxGeometry(.7,.7,.7),M(0xffffff,.35));dice.position.set(6.2,.5,-3);utGroup.add(dice);
+let pos=[1,1],turn=0,rolling=false,online=false,myTurnIdx=0,conn=null;
+function placePawns(){pawns.forEach((p,i)=>{const[x,z]=cellPos(pos[i]);p.position.set(x+(i?.22:-.22),.12,z)})}
+placePawns();
+function utInfo(msg){info.textContent=msg||`Kamu petak ${pos[0]} • BOT petak ${pos[1]}`}
+async function rollUT(forced){if(rolling)return;
+ if(online&&forced===undefined&&turn!==myTurnIdx){utInfo('Tunggu giliran lawan...');return}
+ rolling=true;action.disabled=true;
+ for(let i=0;i<14;i++){dice.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);dice.position.y=.5+Math.abs(Math.sin(i))*.8;await new Promise(r=>setTimeout(r,55))}
+ dice.position.y=.5;const d=forced||1+Math.floor(Math.random()*6); if(online&&forced===undefined&&conn)conn.send({type:'roll',d});
+ pos[turn]=Math.min(100,pos[turn]+d);placePawns();utInfo(`${online?(turn===myTurnIdx?'Kamu':'Lawan'):(turn?'BOT':'Kamu')} dapat ${d} → petak ${pos[turn]}`);
+ await new Promise(r=>setTimeout(r,650));
+ if(snakes[pos[turn]]){pos[turn]=snakes[pos[turn]];utInfo(`🐍 Kena ular! Turun ke ${pos[turn]}`)}
+ else if(ladders[pos[turn]]){pos[turn]=ladders[pos[turn]];utInfo(`🪜 Naik tangga ke ${pos[turn]}!`)}
+ placePawns();
+ if(pos[turn]>=100){utInfo(turn?'🤖 BOT menang!':'🏆 Kamu menang!');rolling=false;action.disabled=false;return}
+ turn=1-turn;rolling=false;action.disabled=false;
+ if(turn===1&&!online)setTimeout(()=>rollUT(),700);else utInfo(online?(turn===myTurnIdx?'Giliranmu!':'Giliran lawan...'):undefined)}
+document.getElementById('btnUT').onclick=()=>{mode='ut';menu.style.display='none';hud.style.display='flex';
+ utGroup.visible=true;kbGroup.visible=false;action.textContent='🎲 Lempar';power.style.display='none';pos=[1,1];turn=0;placePawns();utInfo('Giliranmu, lempar dadu!')};
+/* ---------- KARAMBOL ---------- */
+const kbGroup=new THREE.Group();scene.add(kbGroup);kbGroup.visible=false;
+const board=new THREE.Mesh(new THREE.BoxGeometry(10,.25,10),M(0xe8cf9f,.6));board.position.y=.1;kbGroup.add(board);
+for(const[x,z]of[[-4.5,-4.5],[4.5,-4.5],[-4.5,4.5],[4.5,4.5]]){
+ const hole=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,24),M(0x1b5e20));hole.position.set(x,.22,z);kbGroup.add(hole)}
+const discs=[];
+function disc(x,z,c,r=.3){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,.16,24),M(c,.35));
+ m.position.set(x,.32,z);kbGroup.add(m);const d={m,vx:0,vz:0,r,alive:true};discs.push(d);return d}
+let striker,score=0;
+function setupKB(){discs.forEach(d=>kbGroup.remove(d.m));discs.length=0;score=0;
+ disc(0,0,0xd32f2f,.32);
+ for(let i=0;i<9;i++){const a=i/9*Math.PI*2;disc(Math.cos(a)*.85,Math.sin(a)*.85,i%2?0x212121:0xfafafa)}
+ striker=disc(0,3.6,0xffc107,.42);info.textContent='Skor: 0 — tarik striker ke belakang, lepas untuk menembak!'}
+document.getElementById('btnKB').onclick=()=>{mode='kb';menu.style.display='none';hud.style.display='flex';
+ kbGroup.visible=true;utGroup.visible=false;action.textContent='↺ Susun Ulang';power.style.display='block';setupKB()};
+action.onclick=()=>{if(mode==='ut')rollUT();else setupKB()};
+document.getElementById('back').onclick=()=>{mode='menu';menu.style.display='flex';hud.style.display='none';utGroup.visible=kbGroup.visible=false};
+// tarik striker
+let drag=null;
+addEventListener('pointerdown',e=>{if(mode==='kb')drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(!drag)return;const dy=Math.max(0,e.clientY-drag.y);
+ power.firstElementChild.style.width=Math.min(100,dy/2.2)+'%';
+ striker.m.position.x=THREE.MathUtils.clamp((e.clientX-innerWidth/2)/90,-3.4,3.4)});
+addEventListener('pointerup',e=>{if(!drag)return;const dy=Math.max(0,e.clientY-drag.y);drag=null;
+ power.firstElementChild.style.width='0';
+ if(dy>25){striker.vz=-dy/16;striker.vx=(e.clientX-innerWidth/2)/260}});
+function stepKB(){for(const d of discs){if(!d.alive)continue;
+ d.m.position.x+=d.vx*.016;d.m.position.z+=d.vz*.016;d.vx*=.985;d.vz*=.985;
+ if(Math.abs(d.m.position.x)>4.7){d.m.position.x=Math.sign(d.m.position.x)*4.7;d.vx*=-.75}
+ if(Math.abs(d.m.position.z)>4.7){d.m.position.z=Math.sign(d.m.position.z)*4.7;d.vz*=-.75}
+ for(const[x,z]of[[-4.5,-4.5],[4.5,-4.5],[-4.5,4.5],[4.5,4.5]])
+  if(Math.hypot(d.m.position.x-x,d.m.position.z-z)<.42){d.alive=false;d.m.visible=false;d.vx=d.vz=0;
+   if(d!==striker){score+=10;info.textContent=`Masuk! Skor: ${score}`}else info.textContent=`Striker ikut masuk! Skor: ${score}`}}
+ for(let i=0;i<discs.length;i++)for(let j=i+1;j<discs.length;j++){const a=discs[i],b=discs[j];
+  if(!a.alive||!b.alive)continue;const dx=b.m.position.x-a.m.position.x,dz=b.m.position.z-a.m.position.z;
+  const dist=Math.hypot(dx,dz),min=a.r+b.r;
+  if(dist>0&&dist<min){const nx=dx/dist,nz=dz/dist,p=(min-dist)/2;
+   a.m.position.x-=nx*p;a.m.position.z-=nz*p;b.m.position.x+=nx*p;b.m.position.z+=nz*p;
+   const rvx=b.vx-a.vx,rvz=b.vz-a.vz,vn=rvx*nx+rvz*nz;
+   if(vn<0){a.vx+=vn*nx;a.vz+=vn*nz;b.vx-=vn*nx;b.vz-=vn*nz}}}}
+function animate(){requestAnimationFrame(animate);t+=.008;
+ if(mode==='menu'){camera.position.set(Math.sin(t)*14,11,Math.cos(t)*14);camera.lookAt(0,0,0);
+  utGroup.visible=true;kbGroup.visible=false;utGroup.position.x=0;utGroup.scale.setScalar(.85)}
+ else if(mode==='ut'){utGroup.position.x=0;utGroup.scale.setScalar(1);
+  camera.position.set(0,13.5,9.5);camera.lookAt(0,0,.5)}
+ else{camera.position.set(0,11,10.5);camera.lookAt(0,0,.8);stepKB()}
+ renderer.render(scene,camera)}
+function startOnline(idx){online=true;myTurnIdx=idx;document.getElementById('btnUT').click();
+ utInfo(idx===0?'Room siap! Kamu jalan duluan.':'Terhubung! Tunggu tuan rumah jalan.')}
+function wireConn(c){conn=c;c.on('data',m=>{if(m.type==='roll')rollUT(m.d)});
+ c.on('close',()=>utInfo('Lawan terputus.'))}
+const roomInfo=document.getElementById('roomInfo');
+document.getElementById('btnHost').onclick=()=>{const code=Math.random().toString(36).slice(2,8).toUpperCase();
+ roomInfo.textContent='Membuat room...';const peer=new Peer('mabar-meja-'+code);
+ peer.on('open',()=>{roomInfo.innerHTML='Kode room: <b style="font-size:22px">'+code+'</b><br>Kirim kode ini ke temanmu, menunggu dia masuk...'});
+ peer.on('connection',c=>{wireConn(c);c.on('open',()=>startOnline(0))});
+ peer.on('error',e=>roomInfo.textContent='Gagal: '+e.type)};
+document.getElementById('btnJoin').onclick=()=>{const code=document.getElementById('roomCode').value.trim().toUpperCase();
+ if(code.length<4){roomInfo.textContent='Isi kode room dulu.';return}
+ roomInfo.textContent='Menghubungkan...';const peer=new Peer();
+ peer.on('open',()=>{const c=peer.connect('mabar-meja-'+code);wireConn(c);
+  c.on('open',()=>startOnline(1));c.on('error',()=>roomInfo.textContent='Room tidak ditemukan.')});
+ peer.on('error',e=>roomInfo.textContent='Gagal: '+e.type)};
+animate();
+</script></body></html>
