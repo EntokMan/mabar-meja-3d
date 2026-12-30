@@ -77,8 +77,13 @@ function tube(a,b,c,r=.07){const[x1,z1]=cellPos(a),[x2,z2]=cellPos(b);const p1=n
  const head=new THREE.Mesh(new THREE.SphereGeometry(r*2.1,12,10),M(c,.5));head.position.copy(p1);utGroup.add(head)}
 for(const a in snakes)tube(+a,snakes[a],0x2e9e4f,.09);
 for(const a in ladders){const[x1,z1]=cellPos(+a),[x2,z2]=cellPos(ladders[a]);
- for(const s of[-.16,.16]){const rail=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,Math.hypot(x2-x1,z2-z1),8),M(0xb07a3f));
-  rail.position.set((x1+x2)/2+s,.3,(z1+z2)/2);rail.rotation.z=Math.PI/2;rail.rotation.y=-Math.atan2(z2-z1,x2-x1);utGroup.add(rail)}}
+ const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz),ang=Math.atan2(dx,dz);
+ const g=new THREE.Group();g.position.set((x1+x2)/2,.28,(z1+z2)/2);g.rotation.y=ang;utGroup.add(g);
+ for(const s of[-.18,.18]){const rail=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,len,8),M(0xb07a3f));
+  rail.rotation.x=Math.PI/2;rail.position.x=s;g.add(rail)}
+ const steps=Math.max(3,Math.floor(len/.55));
+ for(let i=1;i<steps;i++){const rung=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.36,8),M(0xd9a441));
+  rung.rotation.z=Math.PI/2;rung.position.z=-len/2+len*i/steps;g.add(rung)}}
 const pawns=[0xe53935,0x1e88e5].map(c=>{const p=new THREE.Group();
  const b=new THREE.Mesh(new THREE.CylinderGeometry(.3,.36,.18,20),M(c,.4));b.position.y=.15;p.add(b);
  const h=new THREE.Mesh(new THREE.SphereGeometry(.24,16,12),M(c,.4));h.position.y=.5;p.add(h);utGroup.add(p);return p});
@@ -143,11 +148,11 @@ function stepKB(){for(const d of discs){if(!d.alive)continue;
    const rvx=b.vx-a.vx,rvz=b.vz-a.vz,vn=rvx*nx+rvz*nz;
    if(vn<0){a.vx+=vn*nx;a.vz+=vn*nz;b.vx-=vn*nx;b.vz-=vn*nz}}}}
 function animate(){requestAnimationFrame(animate);t+=.008;
- if(mode==='menu'){camera.position.set(Math.sin(t)*14,11,Math.cos(t)*14);camera.lookAt(0,0,0);
+ if(mode==='menu'){camera.position.set(Math.sin(t)*(camera.aspect<1?15/camera.aspect:15),11,Math.cos(t)*(camera.aspect<1?15/camera.aspect:15));camera.lookAt(0,0,0);
   utGroup.visible=true;kbGroup.visible=false;utGroup.position.x=0;utGroup.scale.setScalar(.85)}
- else if(mode==='ut'){utGroup.position.x=0;utGroup.scale.setScalar(1);
-  camera.position.set(0,13.5,9.5);camera.lookAt(0,0,.5)}
- else{camera.position.set(0,11,10.5);camera.lookAt(0,0,.8);stepKB()}
+ else if(mode==='ut'){utGroup.position.x=0;utGroup.scale.setScalar(1);const d=camera.aspect<1?17/camera.aspect:17;
+  camera.position.set(0,d*.78,d*.55);camera.lookAt(0,0,.5)}
+ else{const d=camera.aspect<1?15/camera.aspect:15;camera.position.set(0,d*.72,d*.62);camera.lookAt(0,0,.8);stepKB()}
  renderer.render(scene,camera)}
 function startOnline(idx){online=true;myTurnIdx=idx;document.getElementById('btnUT').click();
  utInfo(idx===0?'Room siap! Kamu jalan duluan.':'Terhubung! Tunggu tuan rumah jalan.')}
@@ -165,5 +170,7 @@ document.getElementById('btnJoin').onclick=()=>{const code=document.getElementBy
  peer.on('open',()=>{const c=peer.connect('mabar-meja-'+code);wireConn(c);
   c.on('open',()=>startOnline(1));c.on('error',()=>roomInfo.textContent='Room tidak ditemukan.')});
  peer.on('error',e=>roomInfo.textContent='Gagal: '+e.type)};
+if(location.hash==='#ut')document.getElementById('btnUT').click();
+if(location.hash==='#kb')document.getElementById('btnKB').click();
 animate();
 </script></body></html>
